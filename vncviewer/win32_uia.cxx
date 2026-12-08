@@ -28,6 +28,7 @@
 
 #include "win32_dialog.h"
 
+#include <objbase.h>
 #include <oleauto.h>
 
 #include <string>
@@ -54,6 +55,7 @@ static const unsigned SETTLE_MS = 1000;
 static const long UiaRootObjectId = -25;
 
 static const int ProviderOptions_ServerSideProvider = 0x1;
+static const int ProviderOptions_UseComThreading = 0x20;
 
 static const int NotificationKind_Other = 4;
 static const int NotificationProcessing_ImportantAll = 0;
@@ -98,6 +100,11 @@ static bool load_uia()
   if (tried)
     return pUiaRaiseNotificationEvent != nullptr;
   tried = true;
+
+  // UI Automation talks to screen readers through COM, and without COM
+  // on this (UI) thread the events are silently dropped. Fine if it is
+  // already initialised.
+  CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
   uia = LoadLibraryW(L"UIAutomationCore.dll");
   if (uia == nullptr)
@@ -163,7 +170,9 @@ public:
   {
     if (options == nullptr)
       return E_INVALIDARG;
-    *options = ProviderOptions_ServerSideProvider;
+    // Called on this thread through COM, like Microsoft's example
+    *options = ProviderOptions_ServerSideProvider |
+               ProviderOptions_UseComThreading;
     return S_OK;
   }
 
@@ -224,6 +233,8 @@ void WindowProvider::raise(const std::wstring& text)
                                   message, activity);
   if (FAILED(hr))
     vlog.error("UiaRaiseNotificationEvent failed: 0x%08lx", (long)hr);
+  else
+    vlog.debug("Notification raised");
 
   SysFreeString(message);
   SysFreeString(activity);
