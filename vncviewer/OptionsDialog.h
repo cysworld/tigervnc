@@ -171,6 +171,12 @@ protected:
 #endif
 
 private:
+#ifdef WIN32
+  // Native dialog that screen readers can read
+  struct Native;
+  void runNative();
+#endif
+
   static int fltk_event_handler(int event);
   static void handleScreenConfigTimeout(void *data);
 };

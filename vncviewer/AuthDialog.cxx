@@ -217,7 +217,7 @@ struct NativeAuth {
 static void native_auth_init(HWND hwnd, NativeAuth* self)
 {
   HICON icon;
-  std::string label;
+  std::wstring used;
 
   SetWindowTextW(hwnd, utf8_to_wide(_("VNC authentication")).c_str());
 
@@ -225,15 +225,12 @@ static void native_auth_init(HWND hwnd, NativeAuth* self)
                         self->secure ? _("This connection is secure")
                                      : _("This connection is not secure"));
 
-  // "&" gives Alt+letter shortcuts to the input fields
-  label = std::string("&") + _("Username:");
-  win32_dialog_set_text(hwnd, IDC_AUTH_USER_LABEL, label.c_str());
-  label = std::string("&") + _("Password:");
-  win32_dialog_set_text(hwnd, IDC_AUTH_PASSWORD_LABEL, label.c_str());
-
-  win32_dialog_set_text(hwnd, IDC_AUTH_SHOW, _("Show password"));
-  win32_dialog_set_text(hwnd, IDC_AUTH_KEEP,
-                        _("Keep password for reconnect"));
+  // Alt+letter shortcuts, also for translations without Latin letters
+  win32_dialog_set_label(hwnd, IDC_AUTH_USER_LABEL, "Username:", &used);
+  win32_dialog_set_label(hwnd, IDC_AUTH_PASSWORD_LABEL, "Password:", &used);
+  win32_dialog_set_label(hwnd, IDC_AUTH_SHOW, "Show password", &used);
+  win32_dialog_set_label(hwnd, IDC_AUTH_KEEP, "Keep password for reconnect",
+                         &used);
   win32_dialog_set_text(hwnd, IDOK, fl_ok);
   win32_dialog_set_text(hwnd, IDCANCEL, fl_cancel);
 

@@ -632,6 +632,14 @@ int main(int argc, char** argv)
               argv[0], argv[i]);
       fprintf(stderr, _("See '%s --help' for more information.\n"),
               argv[0]);
+#ifdef WIN32
+      // There is no console to show the above
+      msgbox_error(nullptr,
+                   (core::format(_("%s: Unrecognized option '%s'\n"),
+                                 argv[0], argv[i]) +
+                    core::format(_("See '%s --help' for more information.\n"),
+                                 argv[0])).c_str());
+#endif
       exit(1);
     }
 
@@ -640,6 +648,13 @@ int main(int argc, char** argv)
       fprintf(stderr, _("%s: Extra argument '%s'\n"), argv[0], argv[i]);
       fprintf(stderr, _("See '%s --help' for more information.\n"),
               argv[0]);
+#ifdef WIN32
+      msgbox_error(nullptr,
+                   (core::format(_("%s: Extra argument '%s'\n"),
+                                 argv[0], argv[i]) +
+                    core::format(_("See '%s --help' for more information.\n"),
+                                 argv[0])).c_str());
+#endif
       exit(0);
     }
 

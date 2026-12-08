@@ -29,4 +29,8 @@ void win32_disable_lowlevel_keyboard(Fl_Window* win);
 void win32_win_maximize(Fl_Window* win);
 bool win32_win_is_maximized(Fl_Window* win);
 
+// Lets screen readers hear things that are otherwise only drawn
+void win32_enable_announcements(Fl_Window* win);
+void win32_announce(Fl_Window* win, const char* text);
+
 #endif

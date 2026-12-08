@@ -141,6 +141,15 @@ void OptionsDialog::showDialog(void)
   if (!dialog)
     dialog = new OptionsDialog();
 
+#ifdef WIN32
+  // FLTK widgets are invisible to screen readers on Windows, so the
+  // options are shown in a native property sheet. This window is kept
+  // (never shown) as the model, so that the options are loaded and
+  // stored exactly as on other platforms.
+  dialog->runNative();
+  return;
+#endif
+
   if (dialog->shown())
     return;
 

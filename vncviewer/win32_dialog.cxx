@@ -20,10 +20,19 @@
 
 #include "win32_dialog.h"
 
+#include <oleacc.h>
+#include <wctype.h>
+
 #include <algorithm>
 #include <vector>
 
 #include <FL/Fl.H>
+
+#include <core/i18n.h>
+
+#ifndef PSH_NOCONTEXTHELP
+#define PSH_NOCONTEXTHELP 0x02000000
+#endif
 
 static const wchar_t* const STATE_PROP = L"TigerVNCDialogState";
 
@@ -32,7 +41,12 @@ struct DialogState {
   INT_PTR result;
 };
 
-static std::vector<HWND> dialogs;
+struct OpenDialog {
+  HWND hwnd;
+  bool sheet;
+};
+
+static std::vector<OpenDialog> dialogs;
 static HHOOK getmsg_hook = nullptr;
 
 std::wstring utf8_to_wide(const char* str)
@@ -109,12 +123,18 @@ static LRESULT CALLBACK getmsg_proc(int code, WPARAM wParam,
 
     if ((msg->message >= WM_KEYFIRST) && (msg->message <= WM_KEYLAST)) {
       for (size_t i = dialogs.size(); i > 0; i--) {
-        HWND dlg = dialogs[i - 1];
+        HWND dlg = dialogs[i - 1].hwnd;
+        bool handled;
 
         if ((msg->hwnd != dlg) && !IsChild(dlg, msg->hwnd))
           continue;
 
-        if (IsDialogMessageW(dlg, msg)) {
+        // Property sheets also need Ctrl+Tab to switch pages
+        if (dialogs[i - 1].sheet)
+          handled = SendMessageW(dlg, PSM_ISDIALOGMESSAGE, 0, (LPARAM)msg);
+        else
+          handled = IsDialogMessageW(dlg, msg);
+        if (handled) {
           msg->message = WM_NULL;
           msg->wParam = 0;
           msg->lParam = 0;
@@ -126,6 +146,27 @@ static LRESULT CALLBACK getmsg_proc(int code, WPARAM wParam,
   }
 
   return CallNextHookEx(getmsg_hook, code, wParam, lParam);
+}
+
+static void push_dialog(HWND hwnd, bool sheet)
+{
+  if (dialogs.empty())
+    getmsg_hook = SetWindowsHookExW(WH_GETMESSAGE, getmsg_proc,
+                                    nullptr, GetCurrentThreadId());
+  dialogs.push_back({hwnd, sheet});
+}
+
+static void pop_dialog(HWND hwnd)
+{
+  dialogs.erase(std::remove_if(dialogs.begin(), dialogs.end(),
+                               [hwnd](const OpenDialog& d) {
+                                 return d.hwnd == hwnd;
+                               }),
+                dialogs.end());
+  if (dialogs.empty() && (getmsg_hook != nullptr)) {
+    UnhookWindowsHookEx(getmsg_hook);
+    getmsg_hook = nullptr;
+  }
 }
 
 INT_PTR win32_dialog_run(int resource, DLGPROC proc, LPARAM param)
@@ -146,10 +187,7 @@ INT_PTR win32_dialog_run(int resource, DLGPROC proc, LPARAM param)
 
   SetPropW(dlg, STATE_PROP, &state);
 
-  if (dialogs.empty())
-    getmsg_hook = SetWindowsHookExW(WH_GETMESSAGE, getmsg_proc,
-                                    nullptr, GetCurrentThreadId());
-  dialogs.push_back(dlg);
+  push_dialog(dlg, false);
 
   if (owner != nullptr)
     EnableWindow(owner, FALSE);
@@ -169,12 +207,7 @@ INT_PTR win32_dialog_run(int resource, DLGPROC proc, LPARAM param)
   if (owner != nullptr)
     EnableWindow(owner, TRUE);
 
-  dialogs.erase(std::remove(dialogs.begin(), dialogs.end(), dlg),
-                dialogs.end());
-  if (dialogs.empty() && (getmsg_hook != nullptr)) {
-    UnhookWindowsHookEx(getmsg_hook);
-    getmsg_hook = nullptr;
-  }
+  pop_dialog(dlg);
 
   RemovePropW(dlg, STATE_PROP);
   DestroyWindow(dlg);
@@ -227,4 +260,199 @@ void win32_dialog_collapse(HWND dlg, int top, int height)
   SetWindowPos(dlg, nullptr, 0, 0,
                rect.right - rect.left, rect.bottom - rect.top - delta,
                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+HWND win32_dialog_create_sheet(PROPSHEETHEADERW* psh)
+{
+  INITCOMMONCONTROLSEX icc;
+  INT_PTR sheet;
+
+  icc.dwSize = sizeof(icc);
+  icc.dwICC = ICC_STANDARD_CLASSES | ICC_TAB_CLASSES |
+              ICC_LISTVIEW_CLASSES | ICC_UPDOWN_CLASS;
+  InitCommonControlsEx(&icc);
+
+  psh->hwndParent = GetActiveWindow();
+  psh->dwFlags |= PSH_MODELESS | PSH_NOCONTEXTHELP;
+
+  sheet = PropertySheetW(psh);
+  if ((sheet == 0) || (sheet == -1))
+    return nullptr;
+
+  return (HWND)sheet;
+}
+
+void win32_dialog_run_sheet(HWND sheet)
+{
+  HWND owner;
+
+  owner = GetWindow(sheet, GW_OWNER);
+
+  push_dialog(sheet, true);
+
+  if (owner != nullptr)
+    EnableWindow(owner, FALSE);
+
+  ShowWindow(sheet, SW_SHOW);
+  SetForegroundWindow(sheet);
+
+  // A modeless property sheet has no current page once the user has
+  // pressed OK or Cancel
+  while (PropSheet_GetCurrentPageHwnd(sheet) != nullptr) {
+    if (Fl::wait(1e20) < 0.0)
+      break;
+  }
+
+  if (owner != nullptr)
+    EnableWindow(owner, TRUE);
+
+  pop_dialog(sheet);
+
+  DestroyWindow(sheet);
+}
+
+static bool is_key_char(wchar_t c)
+{
+  return (c < 128) && iswalnum(c);
+}
+
+// Picks a character of text that can be typed with Alt and isn't used
+// yet, preferring the start of a word. Returns its position, or -1.
+static int pick_access_key(const std::wstring& text,
+                           const std::wstring& used)
+{
+  for (int pass = 0; pass < 2; pass++) {
+    for (size_t i = 0; i < text.size(); i++) {
+      wchar_t c = text[i];
+      if (!is_key_char(c))
+        continue;
+      if ((pass == 0) && (i > 0) && is_key_char(text[i - 1]))
+        continue;
+      if (used.find((wchar_t)towupper(c)) != std::wstring::npos)
+        continue;
+      return i;
+    }
+  }
+
+  return -1;
+}
+
+std::wstring win32_dialog_access_label(const char* msgid,
+                                       std::wstring* used)
+{
+  std::wstring text, source;
+  wchar_t key;
+  size_t end;
+  int pos;
+
+  text = utf8_to_wide(_(msgid));
+
+  // Already has one?
+  if (text.find(L'&') != std::wstring::npos)
+    return text;
+
+  pos = pick_access_key(text, *used);
+  if (pos >= 0) {
+    *used += (wchar_t)towupper(text[pos]);
+    text.insert(pos, L"&");
+    return text;
+  }
+
+  // No usable letter in the translation, so take one from the English
+  // text and show it in parentheses: "加载(&L)..."
+  key = 0;
+  source = utf8_to_wide(msgid);
+  pos = pick_access_key(source, *used);
+  if (pos >= 0)
+    key = (wchar_t)towupper(source[pos]);
+  for (wchar_t c = L'A'; (key == 0) && (c <= L'Z'); c++) {
+    if (used->find(c) == std::wstring::npos)
+      key = c;
+  }
+  if (key == 0)
+    return text;
+
+  *used += key;
+
+  // Before any trailing colon or ellipsis
+  end = text.size();
+  while (end > 0) {
+    wchar_t c = text[end - 1];
+    if ((c != L':') && (c != L'\uff1a') && (c != L'.') &&
+        (c != L'\u2026') && (c != L' '))
+      break;
+    end--;
+  }
+
+  text.insert(end, std::wstring(L"(&") + key + L")");
+
+  return text;
+}
+
+void win32_dialog_set_label(HWND dlg, int id, const char* msgid,
+                            std::wstring* used)
+{
+  SetDlgItemTextW(dlg, id, win32_dialog_access_label(msgid, used).c_str());
+}
+
+// Defined here to not depend on what the import libraries provide
+static const CLSID CLSID_AccPropServices_ =
+  { 0xb5f8350b, 0x0548, 0x48b1,
+    { 0xa6, 0xee, 0x88, 0xbd, 0x00, 0xb4, 0xa5, 0xe7 } };
+static const IID IID_IAccPropServices_ =
+  { 0x6e26e776, 0x04f0, 0x495d,
+    { 0x80, 0xe4, 0x33, 0x30, 0x35, 0x2e, 0x31, 0x69 } };
+static const GUID PROPID_ACC_NAME_ =
+  { 0x608d3df8, 0x8128, 0x4aa7,
+    { 0xa4, 0x28, 0xf5, 0x5e, 0x49, 0x26, 0x72, 0x91 } };
+
+static IAccPropServices* get_acc_prop_services()
+{
+  static IAccPropServices* services = nullptr;
+  static bool tried = false;
+
+  if (tried)
+    return services;
+  tried = true;
+
+  // Fine if COM is already initialised, in any mode
+  CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+
+  if (FAILED(CoCreateInstance(CLSID_AccPropServices_, nullptr,
+                              CLSCTX_INPROC_SERVER,
+                              IID_IAccPropServices_,
+                              (void**)&services)))
+    services = nullptr;
+
+  return services;
+}
+
+void win32_set_accessible_name(HWND ctrl, const char* name)
+{
+  IAccPropServices* services;
+  std::wstring wname;
+
+  services = get_acc_prop_services();
+  if ((services == nullptr) || (ctrl == nullptr))
+    return;
+
+  // Strip access key markers, they aren't part of the name
+  wname = utf8_to_wide(name);
+  wname.erase(std::remove(wname.begin(), wname.end(), L'&'),
+              wname.end());
+
+  services->SetHwndPropStr(ctrl, OBJID_CLIENT, CHILDID_SELF,
+                           PROPID_ACC_NAME_, wname.c_str());
+}
+
+void win32_clear_accessible_name(HWND ctrl)
+{
+  IAccPropServices* services;
+  MSAAPROPID props[] = { PROPID_ACC_NAME_ };
+
+  services = get_acc_prop_services();
+  if ((services == nullptr) || (ctrl == nullptr))
+    return;
+
+  services->ClearHwndProps(ctrl, OBJID_CLIENT, CHILDID_SELF, props, 1);
 }

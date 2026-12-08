@@ -8,6 +8,7 @@
 // Generated from the TEXTINCLUDE 2 resource.
 //
 #include "windows.h"
+#include <commctrl.h>
 
 /////////////////////////////////////////////////////////////////////////////
 // English (U.K.) resources
@@ -114,6 +115,112 @@ BEGIN
     AUTOCHECKBOX    "Keep password for reconnect", IDC_AUTH_KEEP, 7, 94, 226, 10
     DEFPUSHBUTTON   "OK", IDOK, 129, 112, 50, 14
     PUSHBUTTON      "Cancel", IDCANCEL, 183, 112, 50, 14
+END
+
+// Options property sheet. The labels are replaced with translated ones
+// at run time. A radio group ends at the next control with WS_GROUP.
+
+IDD_OPT_COMPRESSION DIALOGEX 0, 0, 260, 218
+STYLE DS_SETFONT | WS_CHILD | WS_CAPTION
+CAPTION "Compression"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    AUTOCHECKBOX    "Auto select", IDC_OPT_AUTOSELECT, 7, 7, 246, 10
+    AUTOCHECKBOX    "Allow JPEG compression", IDC_OPT_JPEG, 7, 20, 246, 10
+    GROUPBOX        "Preferred encoding", IDC_OPT_ENCODING_GROUP, 7, 35, 120, 94
+    AUTORADIOBUTTON "Tight", IDC_OPT_TIGHT, 14, 48, 106, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "JPEG", IDC_OPT_ENC_JPEG, 14, 61, 106, 10, NOT WS_TABSTOP
+    AUTORADIOBUTTON "ZRLE", IDC_OPT_ZRLE, 14, 74, 106, 10, NOT WS_TABSTOP
+    AUTORADIOBUTTON "Hextile", IDC_OPT_HEXTILE, 14, 87, 106, 10, NOT WS_TABSTOP
+    AUTORADIOBUTTON "H.264", IDC_OPT_H264, 14, 100, 106, 10, NOT WS_TABSTOP
+    AUTORADIOBUTTON "Raw", IDC_OPT_RAW, 14, 113, 106, 10, NOT WS_TABSTOP
+    GROUPBOX        "Color level", IDC_OPT_COLOR_GROUP, 133, 35, 120, 94, WS_GROUP
+    AUTORADIOBUTTON "Full", IDC_OPT_COLOR_FULL, 140, 48, 106, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "Medium", IDC_OPT_COLOR_MEDIUM, 140, 61, 106, 10, NOT WS_TABSTOP
+    AUTORADIOBUTTON "Low", IDC_OPT_COLOR_LOW, 140, 74, 106, 10, NOT WS_TABSTOP
+    AUTORADIOBUTTON "Very low", IDC_OPT_COLOR_VERYLOW, 140, 87, 106, 10, NOT WS_TABSTOP
+    AUTOCHECKBOX    "Custom compression level", IDC_OPT_COMPRESS, 7, 137, 246, 10, WS_GROUP | WS_TABSTOP
+    LTEXT           "level (0=fast, 9=best)", IDC_OPT_COMPRESS_LABEL, 54, 153, 199, 8
+    EDITTEXT        IDC_OPT_COMPRESS_LEVEL, 19, 151, 32, 12, ES_NUMBER
+    CONTROL         "", IDC_OPT_COMPRESS_SPIN, "msctls_updown32", UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS, 0, 0, 0, 0
+    GROUPBOX        "Quality level", IDC_OPT_QUALITY_GROUP, 7, 171, 246, 32
+    LTEXT           "quality (0=poor, 9=best)", IDC_OPT_QUALITY_LABEL, 54, 186, 192, 8
+    EDITTEXT        IDC_OPT_QUALITY_LEVEL, 19, 184, 32, 12, ES_NUMBER
+    CONTROL         "", IDC_OPT_QUALITY_SPIN, "msctls_updown32", UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS, 0, 0, 0, 0
+END
+
+IDD_OPT_SECURITY DIALOGEX 0, 0, 260, 218
+STYLE DS_SETFONT | WS_CHILD | WS_CAPTION
+CAPTION "Security"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    GROUPBOX        "Encryption", IDC_OPT_ENC_GROUP, 7, 7, 246, 120
+    AUTOCHECKBOX    "None", IDC_OPT_ENC_NONE, 14, 20, 232, 10
+    AUTOCHECKBOX    "TLS with anonymous certificates", IDC_OPT_ENC_TLS, 14, 33, 232, 10
+    AUTOCHECKBOX    "TLS with X509 certificates", IDC_OPT_ENC_X509, 14, 46, 232, 10
+    LTEXT           "Path to X509 CA certificate", IDC_OPT_CA_LABEL, 26, 60, 220, 8
+    EDITTEXT        IDC_OPT_CA, 26, 70, 220, 12, ES_AUTOHSCROLL
+    LTEXT           "Path to X509 CRL file", IDC_OPT_CRL_LABEL, 26, 86, 220, 8
+    EDITTEXT        IDC_OPT_CRL, 26, 96, 220, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "RSA-AES", IDC_OPT_ENC_RSAAES, 14, 112, 232, 10
+    GROUPBOX        "Authentication", IDC_OPT_AUTH_GROUP, 7, 133, 246, 56
+    AUTOCHECKBOX    "None", IDC_OPT_AUTH_NONE, 14, 146, 232, 10
+    AUTOCHECKBOX    "Standard VNC (insecure without encryption)", IDC_OPT_AUTH_VNC, 14, 159, 232, 10
+    AUTOCHECKBOX    "Username and password (insecure without encryption)", IDC_OPT_AUTH_PLAIN, 14, 172, 232, 10
+END
+
+IDD_OPT_INPUT DIALOGEX 0, 0, 260, 218
+STYLE DS_SETFONT | WS_CHILD | WS_CAPTION
+CAPTION "Input"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    AUTOCHECKBOX    "View only (ignore mouse and keyboard)", IDC_OPT_VIEWONLY, 7, 7, 246, 10
+    GROUPBOX        "Mouse", IDC_OPT_MOUSE_GROUP, 7, 22, 246, 64
+    AUTOCHECKBOX    "Emulate middle mouse button", IDC_OPT_EMULATEMB, 14, 35, 232, 10
+    AUTOCHECKBOX    "Show local cursor when not provided by server", IDC_OPT_ALWAYSCURSOR, 14, 48, 232, 10
+    LTEXT           "Cursor type", IDC_OPT_CURSORTYPE_LABEL, 26, 66, 90, 8
+    COMBOBOX        IDC_OPT_CURSORTYPE, 120, 64, 100, 50, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    GROUPBOX        "Keyboard", IDC_OPT_KEYBOARD_GROUP, 7, 92, 246, 28
+    AUTOCHECKBOX    "Always send all keyboard input in full screen", IDC_OPT_SYSTEMKEYS, 14, 105, 232, 10
+    GROUPBOX        "Clipboard", IDC_OPT_CLIPBOARD_GROUP, 7, 126, 246, 41
+    AUTOCHECKBOX    "Accept clipboard from server", IDC_OPT_ACCEPTCLIP, 14, 139, 232, 10
+    AUTOCHECKBOX    "Send clipboard to server", IDC_OPT_SENDCLIP, 14, 152, 232, 10
+END
+
+IDD_OPT_SHORTCUTS DIALOGEX 0, 0, 260, 218
+STYLE DS_SETFONT | WS_CHILD | WS_CAPTION
+CAPTION "Keyboard shortcuts"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    GROUPBOX        "Modifier keys for keyboard shortcuts:", IDC_OPT_MODIFIERS_GROUP, 7, 7, 246, 28
+    AUTOCHECKBOX    "Ctrl", IDC_OPT_CTRL, 14, 20, 56, 10
+    AUTOCHECKBOX    "Shift", IDC_OPT_SHIFT, 73, 20, 56, 10
+    AUTOCHECKBOX    "Alt", IDC_OPT_ALT, 132, 20, 56, 10
+    AUTOCHECKBOX    "Win", IDC_OPT_SUPER, 191, 20, 56, 10
+    EDITTEXT        IDC_OPT_SHORTCUTS_TEXT, 7, 42, 246, 169, ES_MULTILINE | ES_READONLY | WS_VSCROLL
+END
+
+IDD_OPT_DISPLAY DIALOGEX 0, 0, 260, 218
+STYLE DS_SETFONT | WS_CHILD | WS_CAPTION
+CAPTION "Display"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    GROUPBOX        "Display mode", IDC_OPT_DISPLAYMODE_GROUP, 7, 7, 246, 182
+    AUTORADIOBUTTON "Windowed", IDC_OPT_WINDOWED, 14, 20, 232, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "Full screen on current monitor", IDC_OPT_FS_CURRENT, 14, 33, 232, 10, NOT WS_TABSTOP
+    AUTORADIOBUTTON "Full screen on all monitors", IDC_OPT_FS_ALL, 14, 46, 232, 10, NOT WS_TABSTOP
+    AUTORADIOBUTTON "Full screen on selected monitor(s)", IDC_OPT_FS_SELECTED, 14, 59, 232, 10, NOT WS_TABSTOP
+    CONTROL         "", IDC_OPT_MONITORS, "SysListView32", LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_BORDER | WS_GROUP | WS_TABSTOP, 26, 73, 220, 108
+END
+
+IDD_OPT_MISC DIALOGEX 0, 0, 260, 218
+STYLE DS_SETFONT | WS_CHILD | WS_CAPTION
+CAPTION "Miscellaneous"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    AUTOCHECKBOX    "Shared (don't disconnect other viewers)", IDC_OPT_SHARED, 7, 7, 246, 10
+    AUTOCHECKBOX    "Ask to reconnect on connection errors", IDC_OPT_RECONNECT, 7, 20, 246, 10
+    AUTOCHECKBOX    "Play audio from the server", IDC_OPT_AUDIO, 7, 33, 246, 10
 END
 
 #endif    // English (U.K.) resources

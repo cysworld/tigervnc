@@ -1171,6 +1171,12 @@ msgstr "从历史记录中删除"
 msgid "Show password"
 msgstr "显示密码"
 
+msgid "Keyboard control released"
+msgstr "已释放键盘控制权"
+
+msgid "Full-screen mode turned off"
+msgstr "已退出全屏模式"
+
 #, c-format
 #~ msgid "(server default %s)"
 #~ msgstr "（服务器默认值 %s）"

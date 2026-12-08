@@ -44,6 +44,9 @@ public:
   // Set selected indices.
   int value(std::set<int> indices);
 
+  // Get a textual description of the given monitor.
+  std::string description(int m);
+
 protected:
   void draw() override;
 
@@ -76,8 +79,6 @@ private:
   // Return the origin of the monitor arrangement (top left corner).
   std::pair<int, int> origin();
 
-  // Get a textual description of the given monitor.
-  std::string description(int m);
   std::string get_monitor_name(int m);
 
   static int fltk_event_handler(int event);

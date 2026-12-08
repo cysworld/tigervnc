@@ -255,6 +255,7 @@ DesktopWindow::~DesktopWindow()
   // Don't leave any dangling grabs as they are not automatically
   // cleaned up on all platforms
   ungrabPointer();
+  keyboardGrabbed = false; // Nothing to announce when closing
   ungrabKeyboard();
 
   // Unregister all timeouts in case they get a change tro trigger
@@ -422,6 +423,11 @@ void DesktopWindow::setCursorPos(const core::Point& pos)
 void DesktopWindow::show()
 {
   Fl_Window::show();
+
+#if defined(WIN32)
+  // Must be in place before screen readers first look at the window
+  win32_enable_announcements(this);
+#endif
 
 #if !defined(WIN32) && !defined(__APPLE__)
   // Request ability to grab keyboard under Xwayland
@@ -688,6 +694,12 @@ void DesktopWindow::addOverlayTip(const char* text, ...)
   textbuf[sizeof(textbuf)-1] = '\0';
   va_end(ap);
 
+#if defined(WIN32)
+  // Always spoken, as the user can't glance at the window to see
+  // whether e.g. the keyboard is grabbed
+  win32_announce(this, textbuf);
+#endif
+
   // Purge all old entries
   for (iter = overlayTimes.begin(); iter != overlayTimes.end(); ) {
     if ((time(nullptr) - iter->second) >= OVERLAY_REPEAT_TIMEOUT)
@@ -714,6 +726,10 @@ void DesktopWindow::addOverlayError(const char* text, ...)
   vsnprintf(textbuf, sizeof(textbuf), text, ap);
   textbuf[sizeof(textbuf)-1] = '\0';
   va_end(ap);
+
+#if defined(WIN32)
+  win32_announce(this, textbuf);
+#endif
 
   addOverlay(textbuf);
 }
@@ -867,6 +883,11 @@ int DesktopWindow::handle(int event)
         addOverlayTip(_("Press %sEnter to leave full-screen mode"),
                       ShortcutHandler::modifierPrefix(modifierMask));
     }
+#if defined(WIN32)
+    else if (hasFocus()) {
+      win32_announce(this, _("Full-screen mode turned off"));
+    }
+#endif
 
 #ifdef __APPLE__
     // Complain to the user if we won't have permission to grab keyboard
@@ -1189,6 +1210,12 @@ void DesktopWindow::grabKeyboard()
 
 void DesktopWindow::ungrabKeyboard()
 {
+#if defined(WIN32)
+  // Keys go to Windows again, which the user needs to know
+  if (keyboardGrabbed && hasFocus())
+    win32_announce(this, _("Keyboard control released"));
+#endif
+
   keyboardGrabbed = false;
 
   ungrabPointer();

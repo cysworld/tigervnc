@@ -596,17 +596,16 @@ INT_PTR CALLBACK ServerDialog::Native::proc(HWND hwnd, UINT msg,
 void ServerDialog::Native::init(HWND hwnd)
 {
   HICON icon;
-  std::string label;
+  std::wstring used;
 
-  // "&" gives an Alt+letter shortcut to the input field
-  label = std::string("&") + _("VNC server:");
-  win32_dialog_set_text(hwnd, IDC_SERVER_LABEL, label.c_str());
-
-  win32_dialog_set_text(hwnd, IDC_SERVER_OPTIONS, _("Options..."));
-  win32_dialog_set_text(hwnd, IDC_SERVER_LOAD, _("Load..."));
-  win32_dialog_set_text(hwnd, IDC_SERVER_SAVE, _("Save as..."));
-  win32_dialog_set_text(hwnd, IDC_SERVER_REMOVE, _("Remove from history"));
-  win32_dialog_set_text(hwnd, IDC_SERVER_ABOUT, _("About..."));
+  // Alt+letter shortcuts, also for translations without Latin letters
+  win32_dialog_set_label(hwnd, IDC_SERVER_LABEL, "VNC server:", &used);
+  win32_dialog_set_label(hwnd, IDC_SERVER_OPTIONS, "Options...", &used);
+  win32_dialog_set_label(hwnd, IDC_SERVER_LOAD, "Load...", &used);
+  win32_dialog_set_label(hwnd, IDC_SERVER_SAVE, "Save as...", &used);
+  win32_dialog_set_label(hwnd, IDC_SERVER_REMOVE, "Remove from history",
+                         &used);
+  win32_dialog_set_label(hwnd, IDC_SERVER_ABOUT, "About...", &used);
   win32_dialog_set_text(hwnd, IDCANCEL, _("Cancel"));
   win32_dialog_set_text(hwnd, IDOK, _("Connect"));
 
