@@ -54,7 +54,7 @@ static const unsigned SETTLE_MS = 1000;
 
 static const long UiaRootObjectId = -25;
 
-static const int ProviderOptions_ServerSideProvider = 0x1;
+static const int ProviderOptions_ServerSideProvider = 0x2;
 static const int ProviderOptions_UseComThreading = 0x20;
 
 static const int NotificationKind_Other = 4;
