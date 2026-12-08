@@ -643,6 +643,7 @@ void OptionsDialog::runNative()
   Native native;
   std::vector<std::wstring> titles;
   std::vector<PROPSHEETPAGEW> pages;
+  std::vector<HPROPSHEETPAGE> handles;
   std::wstring caption;
   PROPSHEETHEADERW header;
   HWND sheet;
@@ -673,23 +674,35 @@ void OptionsDialog::runNative()
     pages[i].pfnDlgProc = Native::proc;
     pages[i].pszTitle = titles[i].c_str();
     pages[i].lParam = (LPARAM)&native;
+
+    // One by one, as an array of them is walked by dwSize
+    handles.push_back(CreatePropertySheetPageW(&pages[i]));
+    if (handles.back() == nullptr) {
+      handles.pop_back();
+      for (HPROPSHEETPAGE handle : handles)
+        DestroyPropertySheetPage(handle);
+      return;
+    }
   }
 
   caption = utf8_to_wide(_("TigerVNC options"));
 
   memset(&header, 0, sizeof(header));
   header.dwSize = PROPSHEETHEADERW_V1_SIZE;
-  header.dwFlags = PSH_PROPSHEETPAGE | PSH_NOAPPLYNOW | PSH_USEICONID;
+  header.dwFlags = PSH_NOAPPLYNOW | PSH_USEICONID;
   header.hInstance = GetModuleHandleW(nullptr);
   header.pszIcon = MAKEINTRESOURCEW(IDI_ICON);
   header.pszCaption = caption.c_str();
-  header.nPages = pageCount;
+  header.nPages = handles.size();
   header.nStartPage = 0;
-  header.ppsp = pages.data();
+  header.phpage = handles.data();
 
   sheet = win32_dialog_create_sheet(&header);
-  if (sheet == nullptr)
+  if (sheet == nullptr) {
+    for (HPROPSHEETPAGE handle : handles)
+      DestroyPropertySheetPage(handle);
     return;
+  }
 
   running = true;
 

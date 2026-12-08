@@ -317,14 +317,17 @@ static bool is_key_char(wchar_t c)
 }
 
 // Picks a character of text that can be typed with Alt and isn't used
-// yet, preferring the start of a word. Returns its position, or -1.
+// yet, preferring the start of a word. Only letters, unless digits is
+// set. Returns its position, or -1.
 static int pick_access_key(const std::wstring& text,
-                           const std::wstring& used)
+                           const std::wstring& used, bool digits)
 {
   for (int pass = 0; pass < 2; pass++) {
     for (size_t i = 0; i < text.size(); i++) {
       wchar_t c = text[i];
       if (!is_key_char(c))
+        continue;
+      if (!digits && !iswalpha(c))
         continue;
       if ((pass == 0) && (i > 0) && is_key_char(text[i - 1]))
         continue;
@@ -351,7 +354,7 @@ std::wstring win32_dialog_access_label(const char* msgid,
   if (text.find(L'&') != std::wstring::npos)
     return text;
 
-  pos = pick_access_key(text, *used);
+  pos = pick_access_key(text, *used, false);
   if (pos >= 0) {
     *used += (wchar_t)towupper(text[pos]);
     text.insert(pos, L"&");
@@ -362,9 +365,19 @@ std::wstring win32_dialog_access_label(const char* msgid,
   // text and show it in parentheses: "加载(&L)..."
   key = 0;
   source = utf8_to_wide(msgid);
-  pos = pick_access_key(source, *used);
+  pos = pick_access_key(source, *used, false);
   if (pos >= 0)
     key = (wchar_t)towupper(source[pos]);
+
+  // Digits are harder to find, but better than nothing ("H.&264")
+  if (key == 0) {
+    pos = pick_access_key(text, *used, true);
+    if (pos >= 0) {
+      *used += text[pos];
+      text.insert(pos, L"&");
+      return text;
+    }
+  }
   for (wchar_t c = L'A'; (key == 0) && (c <= L'Z'); c++) {
     if (used->find(c) == std::wstring::npos)
       key = c;

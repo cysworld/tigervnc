@@ -30,10 +30,23 @@
 
 #include <oleauto.h>
 
+#include <string>
+#include <vector>
+
 #include <FL/Fl.H>
 #include <FL/x.H>
 
+#include <core/LogWriter.h>
+
 #include "win32.h"
+
+static core::LogWriter vlog("Win32UIA");
+
+// Notifications raised right as a window appears are silently lost, as
+// screen readers haven't picked up the window yet. They would also be
+// cut off when the screen reader announces the newly focused window.
+// So anything said during this time after creation is held back.
+static const unsigned SETTLE_MS = 1000;
 
 // Avoid depending on the UI Automation headers and import library,
 // which vary a lot between toolchains
@@ -111,9 +124,12 @@ static bool load_uia()
 
 class WindowProvider : public RawElementProviderSimple {
 public:
-  WindowProvider(HWND hwnd_) : refs(1), hwnd(hwnd_) {}
+  WindowProvider(HWND hwnd_)
+    : refs(1), hwnd(hwnd_), created(GetTickCount64()), scheduled(false) {}
 
   void detach() { hwnd = nullptr; }
+
+  void announce(const char* text);
 
   HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid,
                                            void** ret) override
@@ -184,9 +200,71 @@ public:
 private:
   virtual ~WindowProvider() {}
 
+  void raise(const std::wstring& text);
+  static void flush(void* data);
+
   LONG refs;
   HWND hwnd;
+  ULONGLONG created;
+  std::vector<std::wstring> pending;
+  bool scheduled;
 };
+
+void WindowProvider::raise(const std::wstring& text)
+{
+  BSTR message, activity;
+  HRESULT hr;
+
+  message = SysAllocString(text.c_str());
+  activity = SysAllocString(L"TigerVNC");
+
+  // Queued after whatever is being said
+  hr = pUiaRaiseNotificationEvent(this, NotificationKind_Other,
+                                  NotificationProcessing_ImportantAll,
+                                  message, activity);
+  if (FAILED(hr))
+    vlog.error("UiaRaiseNotificationEvent failed: 0x%08lx", (long)hr);
+
+  SysFreeString(message);
+  SysFreeString(activity);
+}
+
+void WindowProvider::flush(void* data)
+{
+  WindowProvider* self = (WindowProvider*)data;
+
+  self->scheduled = false;
+  if (self->hwnd != nullptr) {
+    for (const std::wstring& text : self->pending)
+      self->raise(text);
+  }
+  self->pending.clear();
+
+  self->Release();
+}
+
+void WindowProvider::announce(const char* text)
+{
+  ULONGLONG age;
+
+  vlog.debug("Announcing: %s", text);
+
+  pending.push_back(utf8_to_wide(text));
+
+  if (scheduled)
+    return;
+
+  age = GetTickCount64() - created;
+  if (age >= SETTLE_MS) {
+    AddRef();
+    flush(this);
+    return;
+  }
+
+  scheduled = true;
+  AddRef();
+  Fl::add_timeout((SETTLE_MS - age) / 1000.0, flush, this);
+}
 
 // Classic subclassing, as SetWindowSubclass() isn't exported by name
 // from the comctl32 we get without a manifest
@@ -257,24 +335,15 @@ void win32_enable_announcements(Fl_Window* win)
 void win32_announce(Fl_Window* win, const char* text)
 {
   WindowProvider* provider;
-  BSTR message, activity;
 
   if ((text == nullptr) || (*text == '\0'))
     return;
 
   provider = get_provider(win);
-  if (provider == nullptr)
+  if (provider == nullptr) {
+    vlog.debug("Cannot announce (no UI Automation): %s", text);
     return;
+  }
 
-  message = SysAllocString(utf8_to_wide(text).c_str());
-  activity = SysAllocString(L"TigerVNC");
-
-  // Queued after whatever is being said, e.g. the window title when
-  // the window just got focus
-  pUiaRaiseNotificationEvent(provider, NotificationKind_Other,
-                             NotificationProcessing_ImportantAll,
-                             message, activity);
-
-  SysFreeString(message);
-  SysFreeString(activity);
+  provider->announce(text);
 }
