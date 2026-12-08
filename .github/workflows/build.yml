@@ -175,7 +175,7 @@ jobs:
         run: |
           cmake \
             -G "MSYS Makefiles" \
-            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_BUILD_TYPE=Release \
             -DENABLE_NLS=ON \
             -DENABLE_H264=ON \
             -DENABLE_AUDIO=ON \
@@ -186,6 +186,24 @@ jobs:
       - name: Build
         working-directory: build
         run: make
+      - name: Package portable viewer
+        run: |
+          mkdir -p dist
+          cp build/vncviewer/vncviewer.exe dist/
+          # The MSYS2 DLLs it needs
+          ldd dist/vncviewer.exe | awk '/\/ucrt64\// {print $3}' | \
+            sort -u | xargs -r cp -t dist/
+          # Translations, where vncviewer looks for them
+          for mo in build/po/*.mo; do
+            lang=$(basename "$mo" .mo)
+            mkdir -p "dist/locale/$lang/LC_MESSAGES"
+            cp "$mo" "dist/locale/$lang/LC_MESSAGES/tigervnc.mo"
+          done
+          ls -la dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vncviewer-windows-portable
+          path: dist/
       - name: Install
         working-directory: build
         env:

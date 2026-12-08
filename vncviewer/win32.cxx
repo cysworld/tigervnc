@@ -35,6 +35,65 @@ static HHOOK msg_hook = nullptr;
 static BYTE kbd_state[256];
 static HWND target_wnd = nullptr;
 
+// Keys whose press we let through to the local system, so that their
+// release also goes there
+static BYTE local_state[256];
+// Screen reader modifier keys (NVDA, JAWS, Narrator) currently held
+static bool insert_held = false;
+static bool capslock_held = false;
+
+static bool screen_reader_active()
+{
+  BOOL active;
+
+  active = FALSE;
+  if (!SystemParametersInfoW(SPI_GETSCREENREADER, 0, &active, 0))
+    return false;
+
+  return active;
+}
+
+// Is something other than the session window handling the keyboard
+// right now, e.g. one of our dialogs or a popup menu?
+static bool target_busy()
+{
+  GUITHREADINFO info;
+  DWORD tid;
+
+  tid = GetWindowThreadProcessId(target_wnd, nullptr);
+  if (tid == 0)
+    return false;
+
+  info.cbSize = sizeof(info);
+  if (!GetGUIThreadInfo(tid, &info))
+    return false;
+
+  if (info.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE |
+                    GUI_SYSTEMMENUMODE))
+    return true;
+
+  if ((info.hwndActive != nullptr) && (info.hwndActive != target_wnd))
+    return true;
+
+  return false;
+}
+
+// Should this key go to the local system rather than the session?
+static bool want_local(BYTE vkey)
+{
+  if (target_busy())
+    return true;
+
+  // Let screen reader commands (modifier + key) reach the screen
+  // reader. Caps Lock itself is never intercepted, see below.
+  if (screen_reader_active()) {
+    if ((vkey == VK_INSERT) || insert_held || capslock_held)
+      return true;
+  }
+
+  return false;
+}
+
 static LRESULT CALLBACK keyboard_hook(int nCode, WPARAM wParam, LPARAM lParam)
 {
   if (nCode >= 0) {
@@ -70,6 +129,22 @@ static LRESULT CALLBACK keyboard_hook(int nCode, WPARAM wParam, LPARAM lParam)
     if ((msgInfo->vkCode == VK_CAPITAL) ||
         (msgInfo->vkCode == VK_NUMLOCK) ||
         (msgInfo->vkCode == VK_SCROLL)) {
+      intercept = 0;
+    }
+
+    bool up = (wParam == WM_KEYUP) || (wParam == WM_SYSKEYUP);
+
+    if (vkey == VK_INSERT)
+      insert_held = !up;
+    if (vkey == VK_CAPITAL)
+      capslock_held = !up;
+
+    // A release goes wherever the press went
+    if (up && local_state[vkey]) {
+      local_state[vkey] = 0;
+      intercept = 0;
+    } else if (!up && intercept && want_local(vkey)) {
+      local_state[vkey] = 1;
       intercept = 0;
     }
 
@@ -161,6 +236,10 @@ static DWORD WINAPI keyboard_thread(LPVOID data)
 
   // We need to know which keys are currently pressed
   GetKeyboardState(kbd_state);
+
+  ZeroMemory(local_state, sizeof(local_state));
+  insert_held = (kbd_state[VK_INSERT] & 0x80) != 0;
+  capslock_held = (kbd_state[VK_CAPITAL] & 0x80) != 0;
 
   kbd_hook = SetWindowsHookEx(WH_KEYBOARD_LL, keyboard_hook, GetModuleHandle(nullptr), 0);
 

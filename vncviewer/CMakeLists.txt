@@ -25,6 +25,7 @@ add_executable(vncviewer
   parameters.cxx
   touch.cxx
   MonitorIndicesParameter.cxx
+  msgbox.cxx
   vncviewer.cxx)
 
 if(WIN32 AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
@@ -41,6 +42,7 @@ endif()
 
 if(WIN32)
   target_sources(vncviewer PRIVATE Win32TouchHandler.cxx win32.cxx)
+  target_sources(vncviewer PRIVATE win32_dialog.cxx)
   target_sources(vncviewer PRIVATE KeyboardWin32.cxx keysym2ucs.c)
   target_sources(vncviewer PRIVATE Surface_Win32.cxx)
 elseif(APPLE)
@@ -82,6 +84,8 @@ endif()
 
 if(WIN32)
   target_link_libraries(vncviewer PRIVATE msimg32 winmm)
+  # For Fl_Native_File_Chooser if FLTK is linked statically
+  target_link_libraries(vncviewer PRIVATE comdlg32 shell32 ole32)
 elseif(APPLE)
   target_link_libraries(vncviewer PRIVATE "-framework Cocoa")
   target_link_libraries(vncviewer PRIVATE "-framework Carbon")

@@ -21,6 +21,10 @@
 #include <config.h>
 #endif
 
+#ifdef WIN32
+#include "win32_dialog.h"
+#endif
+
 #include <assert.h>
 
 #include <FL/Fl_Box.H>
@@ -39,6 +43,9 @@
 
 #include "AuthDialog.h"
 #include "parameters.h"
+#ifdef WIN32
+#include "resource.h"
+#endif
 
 /* xpm:s predate const, so they have invalid definitions */
 #pragma GCC diagnostic push
@@ -183,3 +190,148 @@ void AuthDialog::button_cb(Fl_Widget *w, long val)
   self->result_ = val;
   self->hide();
 }
+
+#ifdef WIN32
+
+// Rows of IDD_AUTH in vncviewer.rc.in, in dialog units
+static const int AUTH_ROW_USER_TOP = 22;
+static const int AUTH_ROW_USER_HEIGHT = 30;
+static const int AUTH_ROW_PASSWORD_TOP = 52;
+static const int AUTH_ROW_PASSWORD_HEIGHT = 42;
+static const int AUTH_ROW_KEEP_TOP = 94;
+static const int AUTH_ROW_KEEP_HEIGHT = 14;
+
+struct NativeAuth {
+  bool secure;
+  bool needsUser;
+  bool needsPassword;
+  bool showKeep;
+
+  WCHAR passwordChar;
+
+  std::string user;
+  std::string password;
+  bool keep;
+};
+
+static void native_auth_init(HWND hwnd, NativeAuth* self)
+{
+  HICON icon;
+  std::string label;
+
+  SetWindowTextW(hwnd, utf8_to_wide(_("VNC authentication")).c_str());
+
+  win32_dialog_set_text(hwnd, IDC_AUTH_SECURITY,
+                        self->secure ? _("This connection is secure")
+                                     : _("This connection is not secure"));
+
+  // "&" gives Alt+letter shortcuts to the input fields
+  label = std::string("&") + _("Username:");
+  win32_dialog_set_text(hwnd, IDC_AUTH_USER_LABEL, label.c_str());
+  label = std::string("&") + _("Password:");
+  win32_dialog_set_text(hwnd, IDC_AUTH_PASSWORD_LABEL, label.c_str());
+
+  win32_dialog_set_text(hwnd, IDC_AUTH_SHOW, _("Show password"));
+  win32_dialog_set_text(hwnd, IDC_AUTH_KEEP,
+                        _("Keep password for reconnect"));
+  win32_dialog_set_text(hwnd, IDOK, fl_ok);
+  win32_dialog_set_text(hwnd, IDCANCEL, fl_cancel);
+
+  icon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_ICON));
+  if (icon != nullptr) {
+    SendMessageW(hwnd, WM_SETICON, ICON_BIG, (LPARAM)icon);
+    SendMessageW(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)icon);
+  }
+
+  self->passwordChar = (WCHAR)SendDlgItemMessageW(hwnd, IDC_AUTH_PASSWORD,
+                                                  EM_GETPASSWORDCHAR,
+                                                  0, 0);
+
+  // Remove what isn't needed, from the bottom up
+  if (!self->showKeep)
+    win32_dialog_collapse(hwnd, AUTH_ROW_KEEP_TOP, AUTH_ROW_KEEP_HEIGHT);
+  if (!self->needsPassword)
+    win32_dialog_collapse(hwnd, AUTH_ROW_PASSWORD_TOP,
+                          AUTH_ROW_PASSWORD_HEIGHT);
+  if (!self->needsUser)
+    win32_dialog_collapse(hwnd, AUTH_ROW_USER_TOP, AUTH_ROW_USER_HEIGHT);
+
+  SetFocus(GetDlgItem(hwnd, self->needsUser ? IDC_AUTH_USER
+                                            : IDC_AUTH_PASSWORD));
+}
+
+static INT_PTR CALLBACK native_auth_proc(HWND hwnd, UINT msg,
+                                         WPARAM wParam, LPARAM lParam)
+{
+  NativeAuth* self;
+
+  self = (NativeAuth*)GetWindowLongPtrW(hwnd, DWLP_USER);
+
+  switch (msg) {
+  case WM_INITDIALOG:
+    self = (NativeAuth*)lParam;
+    SetWindowLongPtrW(hwnd, DWLP_USER, (LONG_PTR)self);
+    native_auth_init(hwnd, self);
+    // We set the focus ourselves
+    return FALSE;
+
+  case WM_COMMAND:
+    switch (LOWORD(wParam)) {
+    case IDC_AUTH_SHOW: {
+      HWND edit;
+      bool show;
+
+      show = IsDlgButtonChecked(hwnd, IDC_AUTH_SHOW) == BST_CHECKED;
+      edit = GetDlgItem(hwnd, IDC_AUTH_PASSWORD);
+
+      SendMessageW(edit, EM_SETPASSWORDCHAR,
+                   show ? 0 : self->passwordChar, 0);
+      InvalidateRect(edit, nullptr, TRUE);
+      return TRUE;
+    }
+
+    case IDOK:
+      self->user = win32_dialog_get_text(hwnd, IDC_AUTH_USER);
+      self->password = win32_dialog_get_text(hwnd, IDC_AUTH_PASSWORD);
+      self->keep = IsDlgButtonChecked(hwnd, IDC_AUTH_KEEP) == BST_CHECKED;
+      win32_dialog_end(hwnd, IDOK);
+      return TRUE;
+
+    case IDCANCEL:
+      win32_dialog_end(hwnd, IDCANCEL);
+      return TRUE;
+    }
+    break;
+  }
+
+  return FALSE;
+}
+
+bool AuthDialog::runNative(bool secure, bool needsUser,
+                           bool needsPassword, std::string* user,
+                           std::string* password, bool* keepPassword)
+{
+  NativeAuth self;
+
+  self.secure = secure;
+  self.needsUser = needsUser;
+  self.needsPassword = needsPassword;
+  self.showKeep = needsPassword && reconnectOnError;
+  self.passwordChar = L'*';
+  self.keep = false;
+
+  if (win32_dialog_run(IDD_AUTH, native_auth_proc,
+                       (LPARAM)&self) != IDOK)
+    return false;
+
+  if (user)
+    *user = self.user;
+  if (password)
+    *password = self.password;
+  if (keepPassword)
+    *keepPassword = self.showKeep && self.keep;
+
+  return true;
+}
+
+#endif

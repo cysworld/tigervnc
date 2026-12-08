@@ -21,6 +21,10 @@
 #include <config.h>
 #endif
 
+#ifdef WIN32
+#include "win32_dialog.h"
+#endif
+
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -55,6 +59,7 @@
 #include "DesktopWindow.h"
 #include "parameters.h"
 #include "vncviewer.h"
+#include "msgbox.h"
 
 #include "PlatformPixelBuffer.h"
 
@@ -965,6 +970,78 @@ void Viewport::initContextMenu()
 }
 #pragma GCC diagnostic pop
 
+#ifdef WIN32
+// Shows the FLTK menu as a native popup menu instead, since screen
+// readers cannot see FLTK menus. Behaves like Fl_Menu_::popup(),
+// including flipping the state of toggle items.
+static const Fl_Menu_Item* popup_native_menu(Fl_Menu_* fltkMenu,
+                                             Fl_Window* win)
+{
+  const Fl_Menu_Item* items;
+  Fl_Menu_Item* item;
+  HMENU menu;
+  HWND hwnd;
+  POINT pt;
+  int count, cmd;
+
+  items = fltkMenu->menu();
+  if (items == nullptr)
+    return nullptr;
+
+  // size() includes the terminating item
+  count = fltkMenu->size() - 1;
+
+  menu = CreatePopupMenu();
+  if (menu == nullptr)
+    return nullptr;
+
+  for (int i = 0; i < count; i++) {
+    UINT flags;
+    std::wstring label;
+
+    if (items[i].label() == nullptr)
+      continue;
+
+    flags = MF_STRING;
+    if (items[i].checkbox() && items[i].value())
+      flags |= MF_CHECKED;
+    if (!items[i].active())
+      flags |= MF_GRAYED;
+
+    // Both FLTK and Windows use '&' to mark the shortcut letter
+    label = utf8_to_wide(items[i].label());
+    AppendMenuW(menu, flags, i + 1, label.c_str());
+
+    if (items[i].flags & FL_MENU_DIVIDER)
+      AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  }
+
+  hwnd = fl_xid(win);
+  GetCursorPos(&pt);
+
+  // Required for the menu to close properly, see TrackPopupMenu()
+  SetForegroundWindow(hwnd);
+  cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
+                       pt.x, pt.y, 0, hwnd, nullptr);
+  PostMessageW(hwnd, WM_NULL, 0, 0);
+
+  DestroyMenu(menu);
+
+  if ((cmd <= 0) || (cmd > count))
+    return nullptr;
+
+  item = (Fl_Menu_Item*)&items[cmd - 1];
+  if (item->checkbox()) {
+    if (item->value())
+      item->clear();
+    else
+      item->set();
+  }
+
+  return item;
+}
+#endif
+
 void Viewport::popupContextMenu()
 {
   const Fl_Menu_Item *m;
@@ -984,7 +1061,11 @@ void Viewport::popupContextMenu()
   // FLTK also doesn't switch focus properly for menus
   Fl::handle(FL_UNFOCUS, window());
 
+#ifdef WIN32
+  m = popup_native_menu(contextMenu, window());
+#else
   m = contextMenu->popup();
+#endif
 
   Fl::handle(FL_FOCUS, window());
 
@@ -1049,8 +1130,7 @@ void Viewport::popupContextMenu()
     OptionsDialog::showDialog();
     break;
   case ID_INFO:
-    fl_message_title(_("VNC connection info"));
-    fl_message("%s", fltk_escape(cc->connectionInfo().c_str()).c_str());
+    msgbox_info(_("VNC connection info"), cc->connectionInfo().c_str());
     break;
   case ID_ABOUT:
     about_vncviewer();

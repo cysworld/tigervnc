@@ -49,6 +49,15 @@ private:
   void saveServerHistory();
   void updateUsedDir(const char* filename);
 
+  bool loadConfig(std::string* servername);
+  void saveConfig(const char* servername);
+  void commitServer(const std::string& servername);
+
+#ifdef WIN32
+  // Native Windows version of the dialog (for screen readers)
+  struct Native;
+#endif
+
   static void onServerHistoryRemove(Fl_Widget*, std::string s, void* data);
   static std::string serverHistoryNormalize(const std::string s);
 

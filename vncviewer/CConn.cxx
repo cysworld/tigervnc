@@ -63,6 +63,7 @@
 #include "fltk/util.h"
 #include "AudioOutput.h"
 #include "AuthDialog.h"
+#include "msgbox.h"
 #include "CConn.h"
 #include "OptionsDialog.h"
 #include "DesktopWindow.h"
@@ -347,7 +348,9 @@ void CConn::processNextMsg(core::Timer*)
 void CConn::getUserPasswd(std::string *user, std::string *password)
 {
   const char *passwordFileName(passwordFile);
+#ifndef WIN32
   int ret_val;
+#endif
 
   assert(password);
   char *envUsername = getenv("VNC_USERNAME");
@@ -393,6 +396,27 @@ void CConn::getUserPasswd(std::string *user, std::string *password)
     return;
   }
 
+#ifdef WIN32
+  std::string nativeUser, nativePassword;
+  bool keepPasswd;
+
+  if (!AuthDialog::runNative(isSecure(), user != nullptr,
+                             password != nullptr, &nativeUser,
+                             &nativePassword, &keepPasswd))
+    throw rfb::auth_cancelled();
+
+  if (!reconnectOnError)
+    keepPasswd = false;
+
+  if (user) {
+    *user = nativeUser;
+    if (keepPasswd)
+      savedUsername = nativeUser;
+  }
+  *password = nativePassword;
+  if (keepPasswd)
+    savedPassword = nativePassword;
+#else
   AuthDialog d(isSecure(), user != nullptr, password != nullptr);
   d.show();
   while (d.shown())
@@ -419,6 +443,7 @@ void CConn::getUserPasswd(std::string *user, std::string *password)
 
   if (ret_val != 1)
     throw rfb::auth_cancelled();
+#endif
 }
 
 // initDone() is called when the serverInit message has been received.  At
@@ -564,9 +589,8 @@ bool CConn::verifyCertificate(unsigned int status,
           "should not continue."),
         _("Do you want to make an exception for this server?"));
 
-      fl_message_title(_("Unknown certificate issuer"));
-      if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+      if (!msgbox_ask(_("Unknown certificate issuer"), text.c_str(),
+                      _("Add exception"), fl_cancel, false))
         return false;
 
       status &= ~(GNUTLS_CERT_INVALID |
@@ -583,9 +607,8 @@ bool CConn::verifyCertificate(unsigned int status,
           "should not continue."),
         _("Do you want to make an exception for this server?"));
 
-      fl_message_title(_("Certificate is not yet valid"));
-      if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+      if (!msgbox_ask(_("Certificate is not yet valid"), text.c_str(),
+                      _("Add exception"), fl_cancel, false))
         return false;
 
       status &= ~GNUTLS_CERT_NOT_ACTIVATED;
@@ -600,9 +623,8 @@ bool CConn::verifyCertificate(unsigned int status,
           "should not continue."),
         _("Do you want to make an exception for this server?"));
 
-      fl_message_title(_("Expired certificate"));
-      if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+      if (!msgbox_ask(_("Expired certificate"), text.c_str(),
+                      _("Add exception"), fl_cancel, false))
         return false;
 
       status &= ~GNUTLS_CERT_EXPIRED;
@@ -617,9 +639,8 @@ bool CConn::verifyCertificate(unsigned int status,
           "should not continue."),
         _("Do you want to make an exception for this server?"));
 
-      fl_message_title(_("Insecure certificate algorithm"));
-      if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+      if (!msgbox_ask(_("Insecure certificate algorithm"), text.c_str(),
+                      _("Add exception"), fl_cancel, false))
         return false;
 
       status &= ~GNUTLS_CERT_INSECURE_ALGORITHM;
@@ -637,9 +658,8 @@ bool CConn::verifyCertificate(unsigned int status,
           "should not continue."),
         _("Do you want to make an exception for this server?"));
 
-      fl_message_title(_("Certificate hostname mismatch"));
-      if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+      if (!msgbox_ask(_("Certificate hostname mismatch"), text.c_str(),
+                      _("Add exception"), fl_cancel, false))
         return false;
 
       status &= ~GNUTLS_CERT_UNEXPECTED_OWNER;
@@ -669,9 +689,8 @@ bool CConn::verifyCertificate(unsigned int status,
           "should not continue."),
         _("Do you want to make an exception for this server?"));
 
-      fl_message_title(_("Unexpected server certificate"));
-      if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+      if (!msgbox_ask(_("Unexpected server certificate"), text.c_str(),
+                      _("Add exception"), fl_cancel, false))
         return false;
 
       status &= ~(GNUTLS_CERT_INVALID |
@@ -689,9 +708,8 @@ bool CConn::verifyCertificate(unsigned int status,
           "should not continue."),
         _("Do you want to make an exception for this server?"));
 
-      fl_message_title(_("Unexpected server certificate"));
-      if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+      if (!msgbox_ask(_("Unexpected server certificate"), text.c_str(),
+                      _("Add exception"), fl_cancel, false))
         return false;
 
       status &= ~GNUTLS_CERT_NOT_ACTIVATED;
@@ -707,9 +725,8 @@ bool CConn::verifyCertificate(unsigned int status,
           "should not continue."),
         _("Do you want to make an exception for this server?"));
 
-      fl_message_title(_("Unexpected server certificate"));
-      if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+      if (!msgbox_ask(_("Unexpected server certificate"), text.c_str(),
+                      _("Add exception"), fl_cancel, false))
         return false;
 
       status &= ~GNUTLS_CERT_EXPIRED;
@@ -725,9 +742,8 @@ bool CConn::verifyCertificate(unsigned int status,
           "should not continue."),
         _("Do you want to make an exception for this server?"));
 
-      fl_message_title(_("Unexpected server certificate"));
-      if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+      if (!msgbox_ask(_("Unexpected server certificate"), text.c_str(),
+                      _("Add exception"), fl_cancel, false))
         return false;
 
       status &= ~GNUTLS_CERT_INSECURE_ALGORITHM;
@@ -746,9 +762,8 @@ bool CConn::verifyCertificate(unsigned int status,
           "should not continue."),
         _("Do you want to make an exception for this server?"));
 
-      fl_message_title(_("Unexpected server certificate"));
-      if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+      if (!msgbox_ask(_("Unexpected server certificate"), text.c_str(),
+                      _("Add exception"), fl_cancel, false))
         return false;
 
       status &= ~GNUTLS_CERT_UNEXPECTED_OWNER;
@@ -783,9 +798,8 @@ bool CConn::verifyHostKey(const uint8_t* key, size_t length,
       "\n"
       "Do you want to continue connecting to this server?"),
     fingerprint);
-  fl_message_title(_("Verify server key"));
-  if (fl_choice("%s", nullptr, fl_cancel, _("Continue"),
-                fltk_escape(text).c_str()) != 2)
+  if (!msgbox_ask(_("Verify server key"), text.c_str(),
+                  _("Continue"), fl_cancel, false))
     return false;
 
   // FIXME: Should save this for TOFU

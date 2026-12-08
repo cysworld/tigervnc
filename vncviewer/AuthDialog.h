@@ -42,6 +42,14 @@ public:
   std::string getPassword();
   bool getKeepPassword();
 
+#ifdef WIN32
+  // Native Windows version of the dialog (for screen readers). Returns
+  // false if the user cancelled.
+  static bool runNative(bool secure, bool needsUser, bool needsPassword,
+                        std::string* user, std::string* password,
+                        bool* keepPassword);
+#endif
+
 private:
   static void button_cb(Fl_Widget *w, long val);
 

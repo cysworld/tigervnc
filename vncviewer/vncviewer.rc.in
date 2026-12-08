@@ -72,6 +72,50 @@ END
 // remains consistent on all systems.
 IDI_ICON                ICON    DISCARDABLE     "@CMAKE_SOURCE_DIR@/media/icons/tigervnc.ico"
 
+/////////////////////////////////////////////////////////////////////////////
+//
+// Dialogs
+//
+// These are native versions of the FLTK dialogs, since screen readers
+// cannot see FLTK widgets. The texts are replaced at runtime with the
+// translated strings.
+
+IDD_SERVER DIALOGEX 0, 0, 280, 78
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+EXSTYLE WS_EX_APPWINDOW
+CAPTION "TigerVNC"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT           "&VNC server:", IDC_SERVER_LABEL, 7, 9, 56, 8
+    COMBOBOX        IDC_SERVER_NAME, 66, 7, 207, 120, CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON      "Options...", IDC_SERVER_OPTIONS, 7, 26, 60, 14
+    PUSHBUTTON      "Load...", IDC_SERVER_LOAD, 71, 26, 60, 14
+    PUSHBUTTON      "Save as...", IDC_SERVER_SAVE, 135, 26, 60, 14
+    PUSHBUTTON      "Remove from history", IDC_SERVER_REMOVE, 199, 26, 74, 14
+    CONTROL         "", IDC_STATIC, "Static", SS_ETCHEDHORZ, 7, 48, 266, 1
+    PUSHBUTTON      "About...", IDC_SERVER_ABOUT, 7, 57, 60, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 149, 57, 60, 14
+    DEFPUSHBUTTON   "Connect", IDOK, 213, 57, 60, 14
+END
+
+// The rows are collapsed at runtime when not needed, see AuthDialog.cxx
+IDD_AUTH DIALOGEX 0, 0, 240, 133
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_APPWINDOW
+CAPTION "VNC authentication"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT           "This connection is not secure", IDC_AUTH_SECURITY, 7, 7, 226, 10, SS_NOPREFIX
+    LTEXT           "&Username:", IDC_AUTH_USER_LABEL, 7, 22, 226, 8
+    EDITTEXT        IDC_AUTH_USER, 7, 32, 226, 14, ES_AUTOHSCROLL
+    LTEXT           "&Password:", IDC_AUTH_PASSWORD_LABEL, 7, 52, 226, 8
+    EDITTEXT        IDC_AUTH_PASSWORD, 7, 62, 226, 14, ES_PASSWORD | ES_AUTOHSCROLL
+    AUTOCHECKBOX    "Show password", IDC_AUTH_SHOW, 7, 80, 226, 10
+    AUTOCHECKBOX    "Keep password for reconnect", IDC_AUTH_KEEP, 7, 94, 226, 10
+    DEFPUSHBUTTON   "OK", IDOK, 129, 112, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 183, 112, 50, 14
+END
+
 #endif    // English (U.K.) resources
 /////////////////////////////////////////////////////////////////////////////
 

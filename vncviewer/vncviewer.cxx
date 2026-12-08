@@ -64,6 +64,7 @@
 #include "parameters.h"
 #include "CConn.h"
 #include "ServerDialog.h"
+#include "msgbox.h"
 #include "touch.h"
 #include "vncviewer.h"
 
@@ -120,7 +121,7 @@ void abort_vncviewer(const char *error, ...)
   else {
     // We're early in the startup. Assume we can just exit().
     if (alertOnFatalError && !exitError.empty())
-      fl_alert("%s", exitError.c_str());
+      msgbox_error(nullptr, exitError.c_str());
     exit(EXIT_FAILURE);
   }
 }
@@ -155,8 +156,7 @@ void disconnect()
 
 void about_vncviewer()
 {
-  fl_message_title(_("About TigerVNC"));
-  fl_message("%s", about_text());
+  msgbox_info(_("About TigerVNC"), about_text());
 }
 
 static void mainloop(const char* vncserver, network::Socket* sock)
@@ -187,7 +187,7 @@ static void mainloop(const char* vncserver, network::Socket* sock)
     if (fatalError) {
       assert(!exitError.empty());
       if (alertOnFatalError)
-        fl_alert("%s", exitError.c_str());
+        msgbox_error(nullptr, exitError.c_str());
       break;
     }
 
@@ -195,20 +195,23 @@ static void mainloop(const char* vncserver, network::Socket* sock)
       break;
 
     if(reconnectOnError && (sock == nullptr)) {
-      int ret;
-      ret = fl_choice(_("%s\n\n"
-                        "Attempt to reconnect?"),
-                      nullptr, _("Reconnect"), fl_close,
-                      exitError.c_str());
+      std::string text;
+      bool reconnect;
+
+      text = core::format(_("%s\n\n"
+                            "Attempt to reconnect?"),
+                          exitError.c_str());
+      reconnect = msgbox_ask(nullptr, text.c_str(),
+                             _("Reconnect"), fl_close, true);
       exitError.clear();
-      if (ret == 1)
+      if (reconnect)
         continue;
       else
         break;
     }
 
     if (alertOnFatalError)
-      fl_alert("%s", exitError.c_str());
+      msgbox_error(nullptr, exitError.c_str());
 
     break;
   }

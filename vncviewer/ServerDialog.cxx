@@ -27,7 +27,7 @@
 
 // FIXME: Workaround for FLTK including windows.h
 #ifdef WIN32
-#include <winsock2.h>
+#include "win32_dialog.h"
 #endif
 
 #include <FL/Fl.H>
@@ -38,7 +38,7 @@
 #include <FL/fl_draw.H>
 #include <FL/fl_ask.H>
 #include <FL/Fl_Box.H>
-#include <FL/Fl_File_Chooser.H>
+#include <FL/Fl_Native_File_Chooser.H>
 
 #include <core/Exception.h>
 #include <core/LogWriter.h>
@@ -53,12 +53,31 @@
 #include "fltk/Fl_Suggestion_Input.h"
 #include "ServerDialog.h"
 #include "OptionsDialog.h"
+#include "msgbox.h"
 #include "vncviewer.h"
 #include "parameters.h"
+#ifdef WIN32
+#include "resource.h"
+#endif
 
 static core::LogWriter vlog("ServerDialog");
 
 const char* SERVER_HISTORY="tigervnc.history";
+
+#ifdef WIN32
+struct ServerDialog::Native {
+  ServerDialog* dialog;
+  std::string servername;
+
+  static std::string run(ServerDialog* dialog, const char* servername);
+  static INT_PTR CALLBACK proc(HWND hwnd, UINT msg,
+                               WPARAM wParam, LPARAM lParam);
+
+  void init(HWND hwnd);
+  void fillHistory(HWND hwnd);
+  void removeHistory(HWND hwnd);
+};
+#endif
 
 ServerDialog::ServerDialog()
   : Fl_Window(450, 0, "TigerVNC")
@@ -134,6 +153,9 @@ std::string ServerDialog::run(const char* servername)
 {
   ServerDialog dialog;
 
+#ifdef WIN32
+  return Native::run(&dialog, servername);
+#else
   dialog.serverName->value(servername);
 
   dialog.show();
@@ -152,6 +174,7 @@ std::string ServerDialog::run(const char* servername)
   }
 
   return dialog.serverName->value();
+#endif
 }
 
 void ServerDialog::handleOptions(Fl_Widget* /*widget*/, void* /*data*/)
@@ -163,102 +186,98 @@ void ServerDialog::handleOptions(Fl_Widget* /*widget*/, void* /*data*/)
 void ServerDialog::handleLoad(Fl_Widget* /*widget*/, void* data)
 {
   ServerDialog *dialog = (ServerDialog*)data;
+  std::string servername;
 
-  if (dialog->usedDir.empty())
-    dialog->usedDir = core::getuserhomedir();
-
-  Fl_File_Chooser* file_chooser = new Fl_File_Chooser(dialog->usedDir.c_str(),
-                                                      _("TigerVNC configuration (*.tigervnc)"),
-                                                      Fl_File_Chooser::SINGLE,
-                                                      _("Select a TigerVNC configuration file"));
-  file_chooser->preview(0);
-  file_chooser->previewButton->hide();
-  file_chooser->show();
-  
-  // Block until user picks something.
-  while(file_chooser->shown())
-    Fl::wait();
-  
-  // Did the user hit cancel?
-  if (file_chooser->value() == nullptr) {
-    delete(file_chooser);
-    return;
-  }
-  
-  const char* filename = file_chooser->value();
-  dialog->updateUsedDir(filename);
-
-  try {
-    dialog->serverName->value(loadViewerParameters(filename).c_str());
-  } catch (std::exception& e) {
-    vlog.error("%s", e.what());
-    fl_alert(_("Unable to load the specified configuration file:\n\n%s"),
-             e.what());
-  }
-
-  delete(file_chooser);
+  if (dialog->loadConfig(&servername))
+    dialog->serverName->value(servername.c_str());
 }
 
 
 void ServerDialog::handleSaveAs(Fl_Widget* /*widget*/, void* data)
-{ 
+{
   ServerDialog *dialog = (ServerDialog*)data;
-  const char* servername = dialog->serverName->value();
-  const char* filename;
-  if (dialog->usedDir.empty())
-    dialog->usedDir = core::getuserhomedir();
-  
-  Fl_File_Chooser* file_chooser = new Fl_File_Chooser(dialog->usedDir.c_str(),
-                                                      _("TigerVNC configuration (*.tigervnc)"),
-                                                      Fl_File_Chooser::CREATE,
-                                                      _("Save the TigerVNC configuration to file"));
-  
-  file_chooser->preview(0);
-  file_chooser->previewButton->hide();
-  file_chooser->show();
-  
-  while(1) {
-    
-    // Block until user picks something.
-    while(file_chooser->shown())
-      Fl::wait();
-    
-    // Did the user hit cancel?
-    if (file_chooser->value() == nullptr) {
-      delete(file_chooser);
-      return;
-    }
-    
-    filename = file_chooser->value();
-    dialog->updateUsedDir(filename);
-    
-    FILE* f = fopen(filename, "r");
-    if (f) {
 
-      // The file already exists.
-      fclose(f);
-      int overwrite_choice = fl_choice(_("%s already exists. Do you want to overwrite?"), 
-                                       nullptr, _("No"), _("Overwrite"), filename);
-      if (overwrite_choice != 2) {
+  dialog->saveConfig(dialog->serverName->value());
+}
 
-        // If the user doesn't want to overwrite:
-        file_chooser->show();
-        continue;
-      }
-    }
 
-    break;
-  }
-  
+static std::string config_filter()
+{
+  // Native file choosers want "description<TAB>pattern"
+  return std::string(_("TigerVNC configuration (*.tigervnc)")) +
+         "\t*.tigervnc";
+}
+
+
+bool ServerDialog::loadConfig(std::string* servername)
+{
+  Fl_Native_File_Chooser chooser(Fl_Native_File_Chooser::BROWSE_FILE);
+  std::string filter, filename;
+
+  if (usedDir.empty())
+    usedDir = core::getuserhomedir();
+
+  filter = config_filter();
+
+  chooser.title(_("Select a TigerVNC configuration file"));
+  chooser.filter(filter.c_str());
+  chooser.directory(usedDir.c_str());
+
+  // Did the user hit cancel?
+  if (chooser.show() != 0)
+    return false;
+
+  filename = chooser.filename();
+  updateUsedDir(filename.c_str());
+
   try {
-    saveViewerParameters(filename, servername);
+    *servername = loadViewerParameters(filename.c_str());
   } catch (std::exception& e) {
     vlog.error("%s", e.what());
-    fl_alert(_("Unable to save the specified configuration "
-               "file:\n\n%s"), e.what());
+    msgbox_error(nullptr,
+                 core::format(_("Unable to load the specified "
+                                "configuration file:\n\n%s"),
+                              e.what()).c_str());
+    return false;
   }
-  
-  delete(file_chooser);
+
+  return true;
+}
+
+
+void ServerDialog::saveConfig(const char* servername)
+{
+  Fl_Native_File_Chooser chooser(Fl_Native_File_Chooser::BROWSE_SAVE_FILE);
+  std::string filter, filename;
+
+  if (usedDir.empty())
+    usedDir = core::getuserhomedir();
+
+  filter = config_filter();
+
+  chooser.title(_("Save the TigerVNC configuration to file"));
+  chooser.filter(filter.c_str());
+  chooser.directory(usedDir.c_str());
+  // The chooser asks before overwriting an existing file
+  chooser.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM |
+                  Fl_Native_File_Chooser::NEW_FOLDER);
+
+  // Did the user hit cancel?
+  if (chooser.show() != 0)
+    return;
+
+  filename = chooser.filename();
+  updateUsedDir(filename.c_str());
+
+  try {
+    saveViewerParameters(filename.c_str(), servername);
+  } catch (std::exception& e) {
+    vlog.error("%s", e.what());
+    msgbox_error(nullptr,
+                 core::format(_("Unable to save the specified "
+                                "configuration file:\n\n%s"),
+                              e.what()).c_str());
+  }
 }
 
 
@@ -280,23 +299,29 @@ void ServerDialog::handleCancel(Fl_Widget* /*widget*/, void* data)
 void ServerDialog::handleConnect(Fl_Widget* /*widget*/, void *data)
 {
   ServerDialog *dialog = (ServerDialog*)data;
-  const char* servername = dialog->serverName->value();
+  std::string servername = dialog->serverName->value();
 
   dialog->hide();
 
+  dialog->commitServer(servername);
+}
+
+
+void ServerDialog::commitServer(const std::string& servername)
+{
   try {
-    saveViewerParameters(nullptr, servername);
+    saveViewerParameters(nullptr, servername.c_str());
   } catch (std::exception& e) {
     vlog.error(_("Unable to save the default configuration: %s"),
                e.what());
   }
 
   // avoid duplicates in the history
-  dialog->serverHistory.remove(servername);
-  dialog->serverHistory.insert(dialog->serverHistory.begin(), servername);
+  serverHistory.remove(servername);
+  serverHistory.insert(serverHistory.begin(), servername);
 
   try {
-    dialog->saveServerHistory();
+    saveServerHistory();
   } catch (std::exception& e) {
     vlog.error(_("Unable to save the server history: %s"), e.what());
   }
@@ -469,3 +494,184 @@ std::string ServerDialog::serverHistoryNormalize(const std::string s)
   transform(result.begin(), result.end(), result.begin(), ::tolower);
   return result;
 }
+
+#ifdef WIN32
+
+std::string ServerDialog::Native::run(ServerDialog* dialog,
+                                      const char* servername)
+{
+  Native self;
+  INT_PTR result;
+
+  self.dialog = dialog;
+  self.servername = servername ? servername : "";
+
+  try {
+    dialog->loadServerHistory();
+  } catch (std::exception& e) {
+    vlog.error(_("Unable to load the server history: %s"), e.what());
+  }
+
+  result = win32_dialog_run(IDD_SERVER, proc, (LPARAM)&self);
+  if (result != IDOK)
+    return "";
+
+  dialog->commitServer(self.servername);
+
+  return self.servername;
+}
+
+INT_PTR CALLBACK ServerDialog::Native::proc(HWND hwnd, UINT msg,
+                                            WPARAM wParam, LPARAM lParam)
+{
+  Native* self;
+
+  self = (Native*)GetWindowLongPtrW(hwnd, DWLP_USER);
+
+  switch (msg) {
+  case WM_INITDIALOG:
+    self = (Native*)lParam;
+    SetWindowLongPtrW(hwnd, DWLP_USER, (LONG_PTR)self);
+    self->init(hwnd);
+    SetFocus(GetDlgItem(hwnd, IDC_SERVER_NAME));
+    // We set the focus ourselves
+    return FALSE;
+
+  case WM_COMMAND:
+    switch (LOWORD(wParam)) {
+    case IDC_SERVER_OPTIONS:
+      OptionsDialog::showDialog();
+      return TRUE;
+
+    case IDC_SERVER_LOAD: {
+      std::string servername;
+      bool loaded;
+
+      // The file chooser isn't always modal to us
+      EnableWindow(hwnd, FALSE);
+      loaded = self->dialog->loadConfig(&servername);
+      EnableWindow(hwnd, TRUE);
+      SetForegroundWindow(hwnd);
+
+      if (loaded)
+        win32_dialog_set_text(hwnd, IDC_SERVER_NAME, servername.c_str());
+      return TRUE;
+    }
+
+    case IDC_SERVER_SAVE: {
+      std::string servername;
+
+      servername = win32_dialog_get_text(hwnd, IDC_SERVER_NAME);
+
+      EnableWindow(hwnd, FALSE);
+      self->dialog->saveConfig(servername.c_str());
+      EnableWindow(hwnd, TRUE);
+      SetForegroundWindow(hwnd);
+      return TRUE;
+    }
+
+    case IDC_SERVER_REMOVE:
+      self->removeHistory(hwnd);
+      return TRUE;
+
+    case IDC_SERVER_ABOUT:
+      about_vncviewer();
+      return TRUE;
+
+    case IDOK:
+      self->servername = win32_dialog_get_text(hwnd, IDC_SERVER_NAME);
+      win32_dialog_end(hwnd, IDOK);
+      return TRUE;
+
+    case IDCANCEL:
+      win32_dialog_end(hwnd, IDCANCEL);
+      return TRUE;
+    }
+    break;
+  }
+
+  return FALSE;
+}
+
+void ServerDialog::Native::init(HWND hwnd)
+{
+  HICON icon;
+  std::string label;
+
+  // "&" gives an Alt+letter shortcut to the input field
+  label = std::string("&") + _("VNC server:");
+  win32_dialog_set_text(hwnd, IDC_SERVER_LABEL, label.c_str());
+
+  win32_dialog_set_text(hwnd, IDC_SERVER_OPTIONS, _("Options..."));
+  win32_dialog_set_text(hwnd, IDC_SERVER_LOAD, _("Load..."));
+  win32_dialog_set_text(hwnd, IDC_SERVER_SAVE, _("Save as..."));
+  win32_dialog_set_text(hwnd, IDC_SERVER_REMOVE, _("Remove from history"));
+  win32_dialog_set_text(hwnd, IDC_SERVER_ABOUT, _("About..."));
+  win32_dialog_set_text(hwnd, IDCANCEL, _("Cancel"));
+  win32_dialog_set_text(hwnd, IDOK, _("Connect"));
+
+  icon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_ICON));
+  if (icon != nullptr) {
+    SendMessageW(hwnd, WM_SETICON, ICON_BIG, (LPARAM)icon);
+    SendMessageW(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)icon);
+  }
+
+  fillHistory(hwnd);
+
+  win32_dialog_set_text(hwnd, IDC_SERVER_NAME, servername.c_str());
+  SendDlgItemMessageW(hwnd, IDC_SERVER_NAME, CB_SETEDITSEL, 0,
+                      MAKELPARAM(0, -1));
+}
+
+void ServerDialog::Native::fillHistory(HWND hwnd)
+{
+  HWND combo;
+  std::string current;
+
+  combo = GetDlgItem(hwnd, IDC_SERVER_NAME);
+
+  // Clearing the list also clears the text field
+  current = win32_dialog_get_text(hwnd, IDC_SERVER_NAME);
+
+  SendMessageW(combo, CB_RESETCONTENT, 0, 0);
+  for (const std::string& entry : dialog->serverHistory) {
+    std::wstring wentry = utf8_to_wide(entry.c_str());
+    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)wentry.c_str());
+  }
+
+  win32_dialog_set_text(hwnd, IDC_SERVER_NAME, current.c_str());
+}
+
+void ServerDialog::Native::removeHistory(HWND hwnd)
+{
+  std::string servername;
+  std::list<std::string>::iterator iter;
+
+  servername = win32_dialog_get_text(hwnd, IDC_SERVER_NAME);
+
+  iter = std::find_if(dialog->serverHistory.begin(),
+                      dialog->serverHistory.end(),
+                      [&servername](const std::string& s) {
+                        return (s == servername) ||
+                               same_server(s, servername);
+                      });
+  if (iter == dialog->serverHistory.end()) {
+    MessageBeep(MB_ICONWARNING);
+    return;
+  }
+
+  dialog->serverHistory.erase(iter);
+
+  try {
+    dialog->saveServerHistory();
+  } catch (std::exception& e) {
+    vlog.error(_("Unable to save the server history: %s"), e.what());
+  }
+
+  win32_dialog_set_text(hwnd, IDC_SERVER_NAME, "");
+  fillHistory(hwnd);
+
+  SetFocus(GetDlgItem(hwnd, IDC_SERVER_NAME));
+}
+
+#endif
